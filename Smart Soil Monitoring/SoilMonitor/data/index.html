@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Precision Soil Monitoring</title>
+    <style>
+        :root {
+            --bg-color: #f4f7f6;
+            --card-bg: #ffffff;
+            --text-main: #2c3e50;
+            --text-muted: #7f8c8d;
+            --temp-color: #ff6b6b;
+            --moist-color: #4facfe;
+            --ph-color: #20c997;
+        }
+
+        body {
+            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            margin: 0;
+            padding: 40px 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        h1 {
+            font-weight: 600;
+            margin-bottom: 40px;
+            letter-spacing: 1px;
+        }
+
+        .dashboard-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 25px;
+            width: 100%;
+            max-width: 1000px;
+        }
+
+        .sensor-card {
+            background: var(--card-bg);
+            padding: 30px 20px;
+            border-radius: 16px;
+            box-shadow: 0 10px 20px rgba(0,0,0,0.05);
+            text-align: center;
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
+        }
+
+        .sensor-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 15px 25px rgba(0,0,0,0.1);
+        }
+
+        .sensor-title {
+            font-size: 1.1rem;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            letter-spacing: 1.5px;
+            margin-bottom: 15px;
+        }
+
+        .sensor-value {
+            font-size: 3.5rem;
+            font-weight: 700;
+            margin: 0;
+        }
+
+        .unit {
+            font-size: 1.5rem;
+            font-weight: normal;
+        }
+
+        .status-indicator {
+            margin-top: 15px;
+            font-size: 0.9rem;
+            font-weight: 500;
+            padding: 5px 12px;
+            border-radius: 20px;
+            display: inline-block;
+        }
+
+        #temp-val { color: var(--temp-color); }
+        #moist-val { color: var(--moist-color); }
+        #ph-val { color: var(--ph-color); }
+
+        .status-good { background-color: #d4edda; color: #155724; }
+        .status-warning { background-color: #fff3cd; color: #856404; }
+
+        .connection-status {
+            margin-top: 40px;
+            font-size: 0.9rem;
+            color: var(--text-muted);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .dot {
+            height: 10px;
+            width: 10px;
+            background-color: #bbb;
+            border-radius: 50%;
+            display: inline-block;
+        }
+        .dot.connected { background-color: #2ecc71; box-shadow: 0 0 8px #2ecc71;}
+        .dot.disconnected { background-color: #e74c3c; box-shadow: 0 0 8px #e74c3c;}
+    </style>
+</head>
+<body>
+
+    <h1>Precision Soil Monitoring</h1>
+
+    <div class="dashboard-grid">
+        <div class="sensor-card">
+            <div class="sensor-title">Temperature</div>
+            <div class="sensor-value" id="temp-val">--<span class="unit">°C</span></div>
+            <div class="status-indicator" id="temp-status">Waiting for data...</div>
+        </div>
+
+        <div class="sensor-card">
+            <div class="sensor-title">Soil Moisture</div>
+            <div class="sensor-value" id="moist-val">--<span class="unit">%</span></div>
+            <div class="status-indicator" id="moist-status">Waiting for data...</div>
+        </div>
+
+        <div class="sensor-card">
+            <div class="sensor-title">pH Level</div>
+            <div class="sensor-value" id="ph-val">--<span class="unit"></span></div>
+            <div class="status-indicator" id="ph-status">Waiting for data...</div>
+        </div>
+    </div>
+
+    <div class="connection-status">
+        <span class="dot" id="conn-dot"></span>
+        <span id="conn-text">Connecting to sensors...</span>
+    </div>
+
+    <script>
+        // Using a relative path so it automatically connects to the ESP32's current IP address
+        const ESP32_API_URL = '/data'; 
+        const updateInterval = 5000; 
+
+        function updateStatus(elementId, value, type) {
+            const el = document.getElementById(elementId);
+            el.className = 'status-indicator'; 
+
+            if (type === 'moisture') {
+                if (value < 30) { el.innerText = "Soil is dry"; el.classList.add('status-warning'); }
+                else if (value > 80) { el.innerText = "Soil is very wet"; el.classList.add('status-warning'); }
+                else { el.innerText = "Optimal moisture"; el.classList.add('status-good'); }
+            } else if (type === 'ph') {
+                if (value < 5.5 || value > 7.5) { el.innerText = "Action needed"; el.classList.add('status-warning'); }
+                else { el.innerText = "Optimal pH"; el.classList.add('status-good'); }
+            } else if (type === 'temp') {
+                if (value < 10 || value > 35) { el.innerText = "Check conditions"; el.classList.add('status-warning'); }
+                else { el.innerText = "Normal"; el.classList.add('status-good'); }
+            }
+        }
+
+        async function fetchSensorData() {
+            try {
+                const response = await fetch(ESP32_API_URL);
+                if (!response.ok) throw new Error('Network response was not ok');
+                
+                const data = await response.json();
+
+                document.getElementById('temp-val').innerHTML = data.temperature.toFixed(1) + '<span class="unit">°C</span>';
+                document.getElementById('moist-val').innerHTML = data.moisture + '<span class="unit">%</span>';
+                document.getElementById('ph-val').innerHTML = data.ph.toFixed(1);
+
+                updateStatus('temp-status', data.temperature, 'temp');
+                updateStatus('moist-status', data.moisture, 'moisture');
+                updateStatus('ph-status', data.ph, 'ph');
+
+                document.getElementById('conn-dot').className = 'dot connected';
+                document.getElementById('conn-text').innerText = 'Live - Last updated: ' + new Date().toLocaleTimeString();
+
+            } catch (error) {
+                console.error('Error fetching data:', error);
+                document.getElementById('conn-dot').className = 'dot disconnected';
+                document.getElementById('conn-text').innerText = 'Connection lost. Retrying...';
+            }
+        }
+
+        fetchSensorData();
+        setInterval(fetchSensorData, updateInterval);
+    </script>
+</body>
+</html>
